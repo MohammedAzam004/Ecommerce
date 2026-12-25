@@ -27,11 +27,11 @@ const EditProductPage = () => {
             );
 
             setName(data.data.name || "");
-            setPrice(data.data.price || "");
+            setPrice(data.data.price ?? "");
             setImage(data.data.image || "");
             setCategory(data.data.category || "");
             setDescription(data.data.description || "");
-            setCountInStock(data.data.countInStock || "");
+            setCountInStock(data.data.countInStock ?? "");
         } catch (error) {
             console.error("Error fetching product details:", error);
             toast.error("✗ Error fetching product details");

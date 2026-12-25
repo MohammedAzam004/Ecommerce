@@ -1,21 +1,24 @@
 import { Navigate, Outlet } from "react-router-dom";
 import { useEffect } from "react";
 import { toast } from "react-toastify";
+import { getStoredUserInfo } from "../utils/authStorage";
 
 const AdminRoute = () => {
-    const userInfo = JSON.parse(localStorage.getItem("userInfo"));
+    const userInfo = getStoredUserInfo();
+    const isAuthenticated = Boolean(userInfo?.token);
+    const isAdmin = Boolean(userInfo?.user?.isAdmin);
 
     useEffect(() => {
-        if (!userInfo) {
+        if (!isAuthenticated) {
             toast.warning("Please login to continue");
-        } else if (!userInfo.user || !userInfo.user.isAdmin) {
+        } else if (!isAdmin) {
             toast.error("Unauthorized access");
         }
-    }, [userInfo]);
+    }, [isAuthenticated, isAdmin]);
 
-    return userInfo && userInfo.user && userInfo.user.isAdmin ? (
+    return isAuthenticated && isAdmin ? (
         <Outlet />
-    ) : userInfo ? (
+    ) : isAuthenticated ? (
         <Navigate to="/" replace />
     ) : (
         <Navigate to="/login" replace />

@@ -1,10 +1,8 @@
 import { motion } from "framer-motion";
-import { Link } from "react-router-dom";
 import { 
     Shield, 
     User, 
     Mail, 
-    Globe, 
     Lock, 
     Server, 
     CreditCard, 
@@ -12,9 +10,7 @@ import {
     ArrowRight, 
     Clock, 
     Database, 
-    MapPin, 
-    TrendingUp, 
-    Eye 
+    MapPin
 } from "lucide-react";
 
 const PrivacyPage = () => {
@@ -175,7 +171,7 @@ const PrivacyPage = () => {
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {collectCards.map((card, idx) => {
+                        {collectCards.map((card) => {
                             const Icon = card.icon;
                             return (
                                 <motion.div 
@@ -250,7 +246,7 @@ const PrivacyPage = () => {
                     <div className="bg-red-50/50 border border-red-100 p-6 mb-8 rounded-none">
                         <span className="text-[10px] font-extrabold text-red-500 uppercase tracking-widest block mb-1">Our Core Policy</span>
                         <p className="text-xs sm:text-sm font-semibold text-slate-700 leading-relaxed">
-                            ShopEsy maintains a strict policy: **we never sell, lease, trade, or share customer personal information with external parties for advertising or monetization.**
+                            ShopEsy maintains a strict policy: <strong>we never sell, lease, trade, or share customer personal information with external parties for advertising or monetization.</strong>
                         </p>
                     </div>
 
@@ -297,7 +293,7 @@ const PrivacyPage = () => {
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                        {securityCards.map((card, idx) => {
+                        {securityCards.map((card) => {
                             const Icon = card.icon;
                             return (
                                 <motion.div 
@@ -328,7 +324,7 @@ const PrivacyPage = () => {
                     </div>
 
                     <div className="bg-white border border-slate-200 p-6 sm:p-8 shadow-sm flex flex-col gap-5">
-                        {rightsList.map((right, idx) => (
+                        {rightsList.map((right) => (
                             <div key={right.title} className="border-b border-slate-100 pb-4 last:border-0 last:pb-0">
                                 <h4 className="text-xs font-bold text-black uppercase tracking-wider mb-1 flex items-center gap-2">
                                     <span className="w-1.5 h-1.5 bg-black" />

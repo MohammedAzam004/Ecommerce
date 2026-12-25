@@ -3,8 +3,8 @@ import { useEffect, useState, useCallback } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
-import Loader from "../components/Loader";
 import Modal from "../components/Modal";
+import { extractErrorMessage } from "../utils/errorHelper";
 import { motion } from "framer-motion";
 import { 
   Package, 
@@ -176,7 +176,7 @@ const AdminProductsPage = () => {
       fetchProducts();
     } catch (error) {
       console.error("Delete product failed:", error);
-      toast.error("✗ Failed to delete product.");
+      toast.error("✗ " + extractErrorMessage(error, "Failed to delete product."));
     }
   };
 
@@ -205,7 +205,8 @@ const AdminProductsPage = () => {
 
   const totalItems = filteredProducts.length;
   const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
-  const startIndex = (currentPage - 1) * itemsPerPage;
+  const safeCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
+  const startIndex = (safeCurrentPage - 1) * itemsPerPage;
   const paginatedProducts = filteredProducts.slice(startIndex, startIndex + itemsPerPage);
 
   // Animation variants
@@ -420,7 +421,6 @@ const AdminProductsPage = () => {
               </thead>
               <tbody className="divide-y divide-slate-50">
                 {paginatedProducts.map((product) => {
-                  const hasStock = product.countInStock && product.countInStock > 0;
                   const isLowStock = product.countInStock && product.countInStock <= 5;
                   
                   return (

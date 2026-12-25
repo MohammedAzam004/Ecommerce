@@ -92,6 +92,7 @@ const SkeletonCard = () => (
 const ShopPage = () => {
     const params = useParams();
     const navigate = useNavigate();
+    const location = useLocation();
 
     /* ── Derive initial state from URL params ── */
     const initTab = () => {
@@ -104,13 +105,22 @@ const ShopPage = () => {
         const t = initTab();
         return CATEGORY_MAP[t]?.defaultSubCat || "";
     };
+    const initPricePreset = () => {
+        if (params.min !== undefined || params.max !== undefined) {
+            const idx = PRICE_PRESETS.findIndex(
+                (p) => p.min === (params.min || "") && p.max === (params.max || "")
+            );
+            return idx >= 0 ? idx : 0;
+        }
+        return 0;
+    };
 
     const [activeTab, setActiveTab] = useState(initTab);
     const [subCat, setSubCat] = useState(initSubCat);
     const [searchInput, setSearchInput] = useState(params.keyword || "");
     const [keyword, setKeyword] = useState(params.keyword || "");
     const [showMobileFilters, setShowMobileFilters] = useState(false);
-    const [pricePreset, setPricePreset] = useState(0);
+    const [pricePreset, setPricePreset] = useState(initPricePreset);
     const [sortBy, setSortBy] = useState("default");
 
     const getQueryPage = () => {
@@ -120,6 +130,7 @@ const ShopPage = () => {
     const [page, setPage] = useState(getQueryPage);
 
     const [products, setProducts] = useState([]);
+    const [totalProducts, setTotalProducts] = useState(0);
     const [pages, setPages] = useState(1);
     const [loading, setLoading] = useState(true);
 
@@ -132,13 +143,22 @@ const ShopPage = () => {
         const resolvedKeyword = params.keyword || "";
         const queryParams = new URLSearchParams(location.search);
         const resolvedPage = Number(queryParams.get("page")) || Number(params.pageNumber) || 1;
+        const resolvedPriceIdx = (params.min !== undefined || params.max !== undefined)
+            ? Math.max(0, PRICE_PRESETS.findIndex((p) => p.min === (params.min || "") && p.max === (params.max || "")))
+            : null;
 
-        setActiveTab(resolvedTab);
-        setSubCat(resolvedSubCat);
-        setKeyword(resolvedKeyword);
-        setSearchInput(resolvedKeyword);
-        setPage(resolvedPage);
-    }, [params.tab, params.category, params.keyword, params.pageNumber, location.search]);
+        const syncTimer = setTimeout(() => {
+            setActiveTab(resolvedTab);
+            setSubCat(resolvedSubCat);
+            setKeyword(resolvedKeyword);
+            setSearchInput(resolvedKeyword);
+            setPage(resolvedPage);
+            if (resolvedPriceIdx !== null) {
+                setPricePreset(resolvedPriceIdx);
+            }
+        }, 0);
+        return () => clearTimeout(syncTimer);
+    }, [params.tab, params.category, params.keyword, params.pageNumber, params.min, params.max, location.search]);
 
     /* ── Compute the effective category param to send to the API ──
        - Specific sub-cat selected  → send that sub-cat directly
@@ -153,33 +173,45 @@ const ShopPage = () => {
     }, []);
 
     /* ── Fetch products ── */
-    const fetchProducts = useCallback(async () => {
-        setLoading(true);
-        try {
-            const effectiveCat = getEffectiveCategory(activeTab, subCat);
-            const data = await getProducts(keyword, effectiveCat, minPrice, maxPrice, page);
-            const list = data.products || [];
-            setProducts(list);
-            setPages(data.pages || 1);
-        } catch (err) {
-            toast.error("✗ " + extractErrorMessage(err, "Failed to load products."));
-        } finally {
-            setLoading(false);
-        }
-    }, [keyword, activeTab, subCat, minPrice, maxPrice, page, getEffectiveCategory]);
-
-    useEffect(() => { fetchProducts(); }, [fetchProducts]);
+    useEffect(() => {
+        let cancelled = false;
+        const load = async () => {
+            setLoading(true);
+            try {
+                const effectiveCat = getEffectiveCategory(activeTab, subCat);
+                const data = await getProducts(keyword, effectiveCat, minPrice, maxPrice, page, "", "", sortBy);
+                if (!cancelled) {
+                    const list = data.products || [];
+                    setProducts(list);
+                    setPages(data.pages || 1);
+                    setTotalProducts(data.total ?? list.length);
+                }
+            } catch (err) {
+                if (!cancelled) {
+                    toast.error("✗ " + extractErrorMessage(err, "Failed to load products."));
+                }
+            } finally {
+                if (!cancelled) {
+                    setLoading(false);
+                }
+            }
+        };
+        load();
+        return () => { cancelled = true; };
+    }, [keyword, activeTab, subCat, minPrice, maxPrice, page, sortBy, getEffectiveCategory]);
 
     /* ── Tab change ── */
     const handleTabChange = (tab) => {
         setActiveTab(tab);
         setSubCat(CATEGORY_MAP[tab]?.defaultSubCat || "");
+        setPage(1);
         navigate(`/shop/${tab === "all" ? "" : tab}`.replace(/\/$/, "") || "/shop");
     };
 
     /* ── Sub-category chip ── */
     const handleSubCat = (cat) => {
         setSubCat((prev) => (prev === cat ? CATEGORY_MAP[activeTab]?.defaultSubCat || "" : cat));
+        setPage(1);
         const queryParams = new URLSearchParams(location.search);
         queryParams.delete("page");
         navigate({
@@ -192,14 +224,35 @@ const ShopPage = () => {
     const handleSearch = (e) => {
         e.preventDefault();
         const q = searchInput.trim();
-        if (!q) return;
-        // Always search across ALL products — reset tab & subcategory filter
-        setKeyword(q);
+        if (!q) {
+            setKeyword("");
+            setPage(1);
+            navigate("/shop");
+            return;
+        }
+        // Navigate to /search/:keyword so URL & effect stay in sync
         setActiveTab("all");
         setSubCat("");
         setPage(1);
-        navigate("/shop");
+        navigate(`/search/${encodeURIComponent(q)}`);
+    };
 
+    /* ── Clear all filters ── */
+    const handleClearFilters = () => {
+        setKeyword("");
+        setSearchInput("");
+        setSubCat(CATEGORY_MAP[activeTab]?.defaultSubCat || "");
+        setPricePreset(0);
+        setSortBy("default");
+        setPage(1);
+        if (params.keyword || params.category || params.min !== undefined || params.max !== undefined) {
+            navigate("/shop");
+        } else {
+            navigate({
+                pathname: location.pathname,
+                search: ""
+            });
+        }
     };
 
     /* ── Page change ── */
@@ -213,13 +266,7 @@ const ShopPage = () => {
         });
     };
 
-    /* ── Sort products client-side ── */
-    const sortedProducts = [...products].sort((a, b) => {
-        if (sortBy === "priceLowHigh") return a.price - b.price;
-        if (sortBy === "priceHighLow") return b.price - a.price;
-        if (sortBy === "ratingHighLow") return (b.rating || 0) - (a.rating || 0);
-        return 0;
-    });
+    const sortedProducts = products;
 
     const tabConfig = CATEGORY_MAP[activeTab];
     const hasSubCats = tabConfig.subCategories.length > 1;
@@ -259,7 +306,16 @@ const ShopPage = () => {
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                         <div className="flex items-center gap-2 overflow-x-auto scrollbar-none py-2.5">
                             <button
-                                onClick={() => { setSubCat(""); setPage(1); }}
+                                onClick={() => {
+                                    setSubCat("");
+                                    setPage(1);
+                                    const queryParams = new URLSearchParams(location.search);
+                                    queryParams.delete("page");
+                                    navigate({
+                                        pathname: params.category ? `/shop/${activeTab === "all" ? "" : activeTab}`.replace(/\/$/, "") || "/shop" : location.pathname,
+                                        search: queryParams.toString()
+                                    });
+                                }}
                                 className={`flex-shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${!subCat
                                     ? "border-slate-800 bg-slate-800 text-white"
                                     : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
@@ -315,16 +371,7 @@ const ShopPage = () => {
                                 </h3>
                                 {hasFilters && (
                                     <button
-                                        onClick={() => {
-                                            setKeyword("");
-                                            setSearchInput("");
-                                            setSubCat(CATEGORY_MAP[activeTab]?.defaultSubCat || "");
-                                            setPricePreset(0);
-                                            navigate({
-                                                pathname: location.pathname,
-                                                search: ""
-                                            });
-                                        }}
+                                        onClick={handleClearFilters}
                                         className="text-xs font-semibold text-black hover:text-zinc-700 flex items-center gap-1 cursor-pointer"
                                     >
                                         <X className="h-3 w-3" /> Clear All
@@ -385,14 +432,14 @@ const ShopPage = () => {
                             <div>
                                 <h2 className="text-lg font-bold text-black tracking-tight">{tabConfig.label}</h2>
                                 <p className="text-xs text-slate-400 mt-0.5">
-                                    {!loading ? `${products.length} products found` : "Loading…"}
+                                    {!loading ? `${totalProducts} ${totalProducts === 1 ? "product" : "products"} found` : "Loading…"}
                                 </p>
                             </div>
                             <div className="flex items-center gap-3">
                                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Sort:</span>
                                 <select
                                     value={sortBy}
-                                    onChange={(e) => setSortBy(e.target.value)}
+                                    onChange={(e) => { setSortBy(e.target.value); setPage(1); }}
                                     className="text-xs font-bold text-black bg-white border border-slate-200 rounded-xl px-3 py-2 outline-none focus:border-black cursor-pointer shadow-sm"
                                 >
                                     <option value="default">Relevance</option>
@@ -414,7 +461,7 @@ const ShopPage = () => {
                                 message="Try adjusting your filters or search query."
                                 icon="search"
                                 buttonText="Clear Filters"
-                                buttonLink="/shop"
+                                onButtonClick={handleClearFilters}
                             />
                         ) : (
                             <motion.div

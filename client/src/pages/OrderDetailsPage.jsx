@@ -4,6 +4,8 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
 import Loader from "../components/Loader";
+import { extractErrorMessage } from "../utils/errorHelper";
+import { getStoredUserInfo } from "../utils/authStorage";
 import { motion } from "framer-motion";
 import { 
   ArrowLeft, 
@@ -17,8 +19,17 @@ import {
   Mail, 
   Wallet,
   Check,
-  Download
+  Download,
+  XCircle
 } from "lucide-react";
+
+const escapeHtml = (str) =>
+  String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 
 const OrderDetailsPage = () => {
   const { id } = useParams();
@@ -34,9 +45,12 @@ const OrderDetailsPage = () => {
       return;
     }
     
-    const subtotalPrice = order.totalPrice;
-    const estimatedTax = Math.floor(subtotalPrice * 0.18);
-    const shippingFee = subtotalPrice > 999 ? 0 : 99;
+    const itemsSubtotal = (order.orderItems || []).reduce(
+      (acc, item) => acc + (Number(item.price) || 0) * (Number(item.qty) || 0),
+      0
+    );
+    const shippingFee = Math.max(0, (order.totalPrice || 0) - itemsSubtotal);
+    const estimatedTax = Math.floor(itemsSubtotal * 0.18);
 
     const invoiceHTML = `
       <html>
@@ -165,19 +179,19 @@ const OrderDetailsPage = () => {
           <div>
             <div class="section-title">Shipping Address</div>
             <div class="detail-text">
-              <span class="bold">${order.user ? order.user.name : "Guest Customer"}</span><br>
-              ${order.shippingAddress.address}<br>
-              ${order.shippingAddress.city}, ${order.shippingAddress.postalCode}<br>
-              ${order.shippingAddress.country}<br>
-              Email: ${order.user ? order.user.email : ""}
+              <span class="bold">${escapeHtml(order.user ? order.user.name : "Guest Customer")}</span><br>
+              ${escapeHtml(order.shippingAddress?.address)}<br>
+              ${escapeHtml(order.shippingAddress?.city)}, ${escapeHtml(order.shippingAddress?.postalCode)}<br>
+              ${escapeHtml(order.shippingAddress?.country)}<br>
+              Email: ${escapeHtml(order.user ? order.user.email : "")}
             </div>
           </div>
           <div>
             <div class="section-title">Billing & Payment Details</div>
             <div class="detail-text">
-              Payment Method: <span class="bold">${order.paymentMethod || "Secure Gateway"}</span><br>
+              Payment Method: <span class="bold">${escapeHtml(order.paymentMethod || "Secure Gateway")}</span><br>
               Status: <span class="bold" style="color: ${order.isPaid ? '#10b981' : '#ef4444'}">${order.isPaid ? 'PAID' : 'UNPAID'}</span><br>
-              Fulfillment: <span class="bold">${order.isDelivered ? 'DELIVERED' : 'PENDING'}</span>
+              Fulfillment: <span class="bold" style="color: ${order.isCancelled ? '#ef4444' : order.isDelivered ? '#10b981' : '#f59e0b'}">${order.isCancelled ? 'CANCELLED' : order.isDelivered ? 'DELIVERED' : 'PENDING'}</span>
             </div>
           </div>
         </div>
@@ -195,7 +209,7 @@ const OrderDetailsPage = () => {
           <tbody>
             ${order.orderItems.map(item => `
               <tr>
-                <td><span class="bold">${item.name}</span></td>
+                <td><span class="bold">${escapeHtml(item.name)}</span></td>
                 <td class="text-right">₹${item.price.toLocaleString("en-IN")}</td>
                 <td class="text-right">${item.qty}</td>
                 <td class="text-right">₹${(item.qty * item.price).toLocaleString("en-IN")}</td>
@@ -208,10 +222,10 @@ const OrderDetailsPage = () => {
           <tbody>
             <tr>
               <td class="text-right" style="color: #64748b;">Subtotal</td>
-              <td class="text-right bold">₹${subtotalPrice.toLocaleString("en-IN")}</td>
+              <td class="text-right bold">₹${itemsSubtotal.toLocaleString("en-IN")}</td>
             </tr>
             <tr>
-              <td class="text-right" style="color: #64748b;">Estimated GST (18%)</td>
+              <td class="text-right" style="color: #64748b;">Estimated GST (18% incl.)</td>
               <td class="text-right bold">₹${estimatedTax.toLocaleString("en-IN")}</td>
             </tr>
             <tr>
@@ -220,7 +234,7 @@ const OrderDetailsPage = () => {
             </tr>
             <tr class="total-row">
               <td class="text-right">Total Amount</td>
-              <td class="text-right">₹${subtotalPrice.toLocaleString("en-IN")}</td>
+              <td class="text-right">₹${order.totalPrice.toLocaleString("en-IN")}</td>
             </tr>
           </tbody>
         </table>
@@ -255,20 +269,21 @@ const OrderDetailsPage = () => {
       setOrder(data);
     } catch (error) {
       console.error("Error fetching order details:", error);
-      toast.error("✗ Failed to retrieve order details");
+      toast.error("✗ " + extractErrorMessage(error, "Failed to retrieve order details"));
     } finally {
       setLoading(false);
     }
   }, [id]);
 
   useEffect(() => {
-    const userInfo = JSON.parse(localStorage.getItem("userInfo"));
+    const userInfo = getStoredUserInfo();
     if (!userInfo) {
       navigate("/login");
     } else {
-      Promise.resolve().then(() => {
+      const timer = setTimeout(() => {
         fetchOrder(userInfo.token);
-      });
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [navigate, fetchOrder]);
 
@@ -297,11 +312,16 @@ const OrderDetailsPage = () => {
   const orderPlacedDate = new Date(order.createdAt).toLocaleDateString("en-IN", { day: 'numeric', month: 'short' });
   const isPaid = order.isPaid;
   const isDelivered = order.isDelivered;
+  const isCancelled = order.isCancelled;
+  const isCOD = (order.paymentMethod || "").toUpperCase() === "COD";
 
-  // Pricing calculations
-  const subtotalPrice = order.totalPrice;
-  const shippingFee = subtotalPrice > 999 ? 0 : 99; // Same fallback logic
-  const estimatedTax = Math.floor(subtotalPrice * 0.18); // GST representation
+  // Accurate pricing calculations derived from real ordered items
+  const itemsSubtotal = (order.orderItems || []).reduce(
+    (acc, item) => acc + (Number(item.price) || 0) * (Number(item.qty) || 0),
+    0
+  );
+  const shippingFee = Math.max(0, (order.totalPrice || 0) - itemsSubtotal);
+  const estimatedTax = Math.floor(itemsSubtotal * 0.18);
   
   // Animation variants
   const pageVariants = {
@@ -344,6 +364,19 @@ const OrderDetailsPage = () => {
       </div>
 
       {/* Premium Horizontal Status Timeline Tracker */}
+      {isCancelled ? (
+        <div className="w-full bg-red-50 rounded-3xl border border-red-100 p-6 shadow-sm flex items-center gap-4">
+          <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+            <XCircle className="h-6 w-6" />
+          </div>
+          <div>
+            <h3 className="text-base font-extrabold text-red-700">Order Cancelled</h3>
+            <p className="text-xs text-red-600/80 mt-0.5">
+              This order was cancelled{order.cancelledAt ? ` on ${new Date(order.cancelledAt).toLocaleDateString("en-IN", { day: 'numeric', month: 'short', year: 'numeric' })}` : ""}. Any online payment will be refunded to your source account.
+            </p>
+          </div>
+        </div>
+      ) : (
       <div className="w-full bg-white rounded-3xl border border-slate-100 p-6 shadow-sm flex flex-col gap-6">
         <h3 className="text-xs font-extrabold uppercase tracking-widest text-slate-400">
           Delivery Timeline Status
@@ -366,32 +399,34 @@ const OrderDetailsPage = () => {
             }`}>
               {isPaid ? <Check className="h-4 w-4" /> : <CreditCard className="h-4 w-4" />}
             </div>
-            <span className={`text-[11px] font-bold mt-2 text-center ${isPaid ? "text-black" : "text-slate-400"}`}>Payment Confirmed</span>
+            <span className={`text-[11px] font-bold mt-2 text-center ${isPaid ? "text-black" : "text-slate-400"}`}>
+              {isCOD && !isPaid ? "Cash on Delivery" : "Payment Confirmed"}
+            </span>
             <span className="text-[10px] text-slate-400 mt-0.5 text-center">
-              {isPaid ? (order.paidAt ? new Date(order.paidAt).toLocaleDateString("en-IN", { day: 'numeric', month: 'short' }) : "Cleared") : "Pending"}
+              {isPaid ? (order.paidAt ? new Date(order.paidAt).toLocaleDateString("en-IN", { day: 'numeric', month: 'short' }) : "Cleared") : isCOD ? "Pay on Arrival" : "Pending"}
             </span>
           </div>
 
           {/* Node 3: Processing */}
           <div className="flex flex-col items-center z-10">
             <div className={`w-8 h-8 rounded-full flex items-center justify-center shadow-md transition-colors ${
-              isPaid ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-400 border border-slate-200"
+              isDelivered || isPaid || isCOD ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-400 border border-slate-200"
             }`}>
-              {isPaid ? <Check className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
+              {isDelivered || isPaid || isCOD ? <Check className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
             </div>
-            <span className={`text-[11px] font-bold mt-2 text-center ${isPaid ? "text-black" : "text-slate-400"}`}>Processing</span>
-            <span className="text-[10px] text-slate-400 mt-0.5 text-center">{isPaid ? "In Progress" : "Awaiting Pay"}</span>
+            <span className={`text-[11px] font-bold mt-2 text-center ${isDelivered || isPaid || isCOD ? "text-black" : "text-slate-400"}`}>Processing</span>
+            <span className="text-[10px] text-slate-400 mt-0.5 text-center">{isDelivered ? "Complete" : isPaid || isCOD ? "In Progress" : "Awaiting Pay"}</span>
           </div>
 
           {/* Node 4: Shipped */}
           <div className="flex flex-col items-center z-10">
             <div className={`w-8 h-8 rounded-full flex items-center justify-center shadow-md transition-colors ${
-              isDelivered ? "bg-emerald-500 text-white" : isPaid ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-400 border border-slate-200"
+              isDelivered || isPaid ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-400 border border-slate-200"
             }`}>
-              {isDelivered ? <Check className="h-4 w-4" /> : isPaid ? <Check className="h-4 w-4" /> : <Truck className="h-4 w-4" />}
+              {isDelivered || isPaid ? <Check className="h-4 w-4" /> : <Truck className="h-4 w-4" />}
             </div>
-            <span className={`text-[11px] font-bold mt-2 text-center ${isPaid ? "text-black" : "text-slate-400"}`}>Shipped</span>
-            <span className="text-[10px] text-slate-400 mt-0.5 text-center">{isDelivered ? "Finished" : isPaid ? "In Transit" : "Awaiting Pay"}</span>
+            <span className={`text-[11px] font-bold mt-2 text-center ${isDelivered || isPaid ? "text-black" : "text-slate-400"}`}>Shipped</span>
+            <span className="text-[10px] text-slate-400 mt-0.5 text-center">{isDelivered ? "Finished" : isPaid ? "In Transit" : isCOD ? "Preparing" : "Awaiting Pay"}</span>
           </div>
 
           {/* Node 5: Delivered */}
@@ -399,7 +434,7 @@ const OrderDetailsPage = () => {
             <div className={`w-8 h-8 rounded-full flex items-center justify-center shadow-md transition-colors ${
               isDelivered ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-400 border border-slate-200"
             }`}>
-              {isDelivered ? <Check className="h-4 w-4" /> : <Check className="h-4 w-4" />}
+              <Check className="h-4 w-4" />
             </div>
             <span className={`text-[11px] font-bold mt-2 text-center ${isDelivered ? "text-black" : "text-slate-400"}`}>Delivered</span>
             <span className="text-[10px] text-slate-400 mt-0.5 text-center">
@@ -412,13 +447,14 @@ const OrderDetailsPage = () => {
             <motion.div 
               initial={{ width: 0 }}
               animate={{
-                width: isDelivered ? "100%" : isPaid ? "75%" : "0%"
+                width: isDelivered ? "100%" : isPaid ? "75%" : isCOD ? "50%" : "0%"
               }}
               className="h-full bg-emerald-500 transition-all duration-500"
             />
           </div>
         </div>
       </div>
+      )}
 
       {/* 2-Column Split Invoices Details Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -489,10 +525,14 @@ const OrderDetailsPage = () => {
                 <div className="flex flex-col gap-0.5">
                   <span className="text-slate-400 font-medium">Logistics status</span>
                   <span className="font-extrabold text-slate-900">
-                    {isDelivered ? "Delivered to Doorstep" : "In Transit / Processing"}
+                    {isCancelled ? "Order Cancelled" : isDelivered ? "Delivered to Doorstep" : "In Transit / Processing"}
                   </span>
                 </div>
-                {isDelivered ? (
+                {isCancelled ? (
+                  <span className="inline-flex items-center text-[10px] font-bold text-red-600 bg-red-50 border border-red-100 px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+                    Cancelled
+                  </span>
+                ) : isDelivered ? (
                   <span className="inline-flex items-center text-[10px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-100 px-2.5 py-0.5 rounded-full uppercase tracking-wider">
                     Delivered
                   </span>
@@ -529,7 +569,7 @@ const OrderDetailsPage = () => {
                   </div>
                   <div className="flex-1 min-w-0">
                     <h4 className="font-bold text-slate-900 text-xs sm:text-sm truncate hover:text-black transition-colors leading-snug">
-                      <Link to={`/product/${item._id}`}>{item.name}</Link>
+                      <Link to={`/product/${item.product || item._id}`}>{item.name}</Link>
                     </h4>
                     <span className="text-[10px] text-slate-400 mt-1 block">
                       Quantity: <strong className="text-slate-700">{item.qty}</strong> × ₹{item.price.toLocaleString("en-IN")}
@@ -559,7 +599,7 @@ const OrderDetailsPage = () => {
             <div className="flex flex-col gap-3.5">
               <div className="flex justify-between items-center text-xs font-semibold text-slate-500">
                 <span>Subtotal Value</span>
-                <span className="text-slate-900">₹{subtotalPrice.toLocaleString("en-IN")}</span>
+                <span className="text-slate-900">₹{itemsSubtotal.toLocaleString("en-IN")}</span>
               </div>
               <div className="flex justify-between items-center text-xs font-semibold text-slate-500">
                 <span className="flex items-center gap-1">
@@ -581,11 +621,11 @@ const OrderDetailsPage = () => {
               
               <div className="border-t border-slate-100 mt-2.5 pt-4 flex justify-between items-end">
                 <div>
-                  <span className="text-[9px] font-extrabold text-black block uppercase tracking-wider mb-0.5">Total Value Paid</span>
+                  <span className="text-[9px] font-extrabold text-black block uppercase tracking-wider mb-0.5">Total Value</span>
                   <span className="text-xs text-slate-400 font-medium">Billed sum details</span>
                 </div>
                 <span className="text-xl font-black text-black tracking-tight">
-                  ₹{subtotalPrice.toLocaleString("en-IN")}
+                  ₹{order.totalPrice.toLocaleString("en-IN")}
                 </span>
               </div>
             </div>

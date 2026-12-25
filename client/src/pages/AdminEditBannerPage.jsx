@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
@@ -7,7 +7,6 @@ import {
     ArrowLeft,
     Sparkles,
     Image as ImageIcon,
-    Type,
     Link2,
     CheckCircle,
     Eye,
@@ -53,26 +52,7 @@ const AdminEditBannerPage = () => {
     const [productImage5, setProductImage5] = useState("");
     const [modelImage, setModelImage] = useState("");
 
-    const fetchAllBanners = async () => {
-        try {
-            const { data } = await axios.get(`${API_BASE_URL}/api/banner`);
-            if (data && Array.isArray(data)) {
-                const bannerMap = {};
-                data.forEach((b) => {
-                    bannerMap[b.category] = b;
-                });
-                setBanners(bannerMap);
-                populateFields(bannerMap, activeCategory);
-            }
-        } catch (error) {
-            console.error("Error fetching banners:", error);
-            toast.error("✗ Failed to load banner configurations.");
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const populateFields = (bannerMap, category) => {
+    const populateFields = useCallback((bannerMap, category) => {
         const b = bannerMap[category] || {};
         setTitle(b.title || "");
         setSubtitle(b.subtitle || "");
@@ -88,7 +68,26 @@ const AdminEditBannerPage = () => {
         setProductImage4(b.productImage4 || "");
         setProductImage5(b.productImage5 || "");
         setModelImage(b.modelImage || "");
-    };
+    }, []);
+
+    const fetchAllBanners = useCallback(async () => {
+        try {
+            const { data } = await axios.get(`${API_BASE_URL}/api/banner`);
+            if (data && Array.isArray(data)) {
+                const bannerMap = {};
+                data.forEach((b) => {
+                    bannerMap[b.category] = b;
+                });
+                setBanners(bannerMap);
+                populateFields(bannerMap, "men");
+            }
+        } catch (error) {
+            console.error("Error fetching banners:", error);
+            toast.error("✗ Failed to load banner configurations.");
+        } finally {
+            setLoading(false);
+        }
+    }, [populateFields]);
 
     useEffect(() => {
         const userInfo = JSON.parse(localStorage.getItem("userInfo"));
@@ -96,8 +95,11 @@ const AdminEditBannerPage = () => {
             navigate("/");
             return;
         }
-        fetchAllBanners();
-    }, [navigate]);
+        const timer = setTimeout(() => {
+            fetchAllBanners();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [navigate, fetchAllBanners]);
 
     // Handle tab toggle cleanly
     const handleCategoryChange = (category) => {
@@ -141,9 +143,15 @@ const AdminEditBannerPage = () => {
         if (e.target.files && e.target.files[0]) {
             const file = e.target.files[0];
 
-            // Limit to 5MB to match return guidelines
-            if (file.size > 5 * 1024 * 1024) {
-                toast.error("✗ File is too large. Max allowed size is 5MB.");
+            // Validate MIME type to match server allowlist
+            if (!["image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"].includes(file.type)) {
+                toast.error("✗ Only PNG, JPG, WEBP, or GIF images are supported.");
+                return;
+            }
+
+            // Max 3MB raw file so base64 JSON stays under Express 5MB body limit
+            if (file.size > 3 * 1024 * 1024) {
+                toast.error("✗ File is too large. Max allowed size is 3MB.");
                 return;
             }
 

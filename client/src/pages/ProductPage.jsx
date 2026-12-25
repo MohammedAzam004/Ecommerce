@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useContext } from "react";
 import { toast } from "react-toastify";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import { getProductById, getProducts } from "../services/productService.js";
 import ReviewForm from "../components/ReviewForm";
 import { CartContext } from "../context/CartContext";
@@ -21,8 +21,10 @@ const ProductPage = () => {
     const { cartItems, setCartItems } = useContext(CartContext);
 
     const fetchProduct = useCallback(async () => {
-        await Promise.resolve();
         setLoading(true);
+        setProduct(null);
+        setQty(1);
+        setRelatedProducts([]);
         try {
             const data = await getProductById(id);
             setProduct(data);
@@ -45,9 +47,10 @@ const ProductPage = () => {
     }, [id]);
 
     useEffect(() => {
-        Promise.resolve().then(() => {
+        const timer = setTimeout(() => {
             fetchProduct();
-        });
+        }, 0);
+        return () => clearTimeout(timer);
     }, [fetchProduct]);
 
     useEffect(() => {
@@ -100,6 +103,10 @@ const ProductPage = () => {
 
             setCartItems(updatedCart);
         } else {
+            if (qty > product.countInStock) {
+                toast.error("✗ Not Enough Stock Available");
+                return;
+            }
             setCartItems([
                 ...cartItems,
                 {
@@ -148,6 +155,10 @@ const ProductPage = () => {
                 setCartItems(updatedCart);
             }
         } else {
+            if (qty > product.countInStock) {
+                toast.error("✗ Not Enough Stock Available");
+                return;
+            }
             setCartItems([
                 ...cartItems,
                 {

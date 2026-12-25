@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
+import { toast } from "react-toastify";
 import { ArrowRight, Shirt, Sparkles, Star, Watch, Gem, Package } from "lucide-react";
 import { getProducts } from "../services/productService";
 import HeroBanner from "../components/HeroBanner";
 import CategoryShowcase from "../components/CategoryShowcase";
-import ProductCard from "../components/ProductCard";
 
 /* ─── Category icon cards config ────────────────────────────────────── */
 const CATEGORY_ICONS = [
@@ -90,7 +90,7 @@ const NewsletterSection = () => {
     const handleSubmit = (e) => {
         e.preventDefault();
         if (email.trim()) {
-            alert("🎉 Thank you for subscribing to ShopEsy updates!");
+            toast.success("🎉 Thank you for subscribing to ShopEsy updates!");
             setEmail("");
         }
     };
@@ -192,9 +192,10 @@ const HomePage = () => {
                 ) : (
                     <div className="flex animate-marquee-slow gap-6 w-max">
                         {[...marqueeProducts, ...marqueeProducts, ...marqueeProducts, ...marqueeProducts].map((item, idx) => (
-                            <div
+                            <Link
                                 key={`${item._id}-${idx}`}
-                                className="group relative bg-white rounded-xl p-3 shadow-sm w-56 flex items-center gap-3 text-left shrink-0 select-none cursor-default overflow-hidden border border-slate-100/60"
+                                to={`/product/${item._id}`}
+                                className="group relative bg-white rounded-xl p-3 shadow-sm w-56 flex items-center gap-3 text-left shrink-0 select-none overflow-hidden border border-slate-100/60 hover:border-slate-300 transition-colors"
                             >
                                 <div className="w-14 h-14 rounded-lg bg-slate-50 flex items-center justify-center p-1.5 shrink-0 border border-slate-100 overflow-hidden">
                                     <img src={item.image} alt={item.name} className="max-h-full max-w-full object-contain mix-blend-multiply" />
@@ -204,11 +205,13 @@ const HomePage = () => {
                                     <h4 className="font-bold text-slate-900 text-sm truncate mb-0.5">{item.name}</h4>
                                     <div className="flex items-center gap-1.5">
                                         <span className="text-xs font-black text-slate-900">₹{item.price?.toLocaleString("en-IN") ?? "—"}</span>
-                                        <span className="w-1 h-1 rounded-full bg-emerald-400" />
-                                        <span className="text-[9px] font-bold text-emerald-600 uppercase">In Stock</span>
+                                        <span className={`w-1 h-1 rounded-full ${item.countInStock > 0 ? "bg-emerald-400" : "bg-red-400"}`} />
+                                        <span className={`text-[9px] font-bold uppercase ${item.countInStock > 0 ? "text-emerald-600" : "text-red-500"}`}>
+                                            {item.countInStock > 0 ? "In Stock" : "Out of Stock"}
+                                        </span>
                                     </div>
                                 </div>
-                            </div>
+                            </Link>
                         ))}
                     </div>
                 )}

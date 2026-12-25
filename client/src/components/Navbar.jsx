@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { useContext, useState } from "react";
 import { CartContext } from "../context/CartContext";
+import { getStoredUserInfo } from "../utils/authStorage";
 import { ShoppingBag, Search, User, LogOut, Package, ShieldCheck, Menu, X, ChevronDown, XCircle, RotateCcw, Compass, Sparkles } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -11,9 +12,7 @@ const Navbar = () => {
     const [keyword, setKeyword] = useState("");
     const navigate = useNavigate();
 
-    const userInfo = JSON.parse(
-        localStorage.getItem("userInfo")
-    );
+    const userInfo = getStoredUserInfo();
 
     const handleLogout = () => {
         localStorage.removeItem("userInfo");
@@ -23,10 +22,12 @@ const Navbar = () => {
 
     const handleSearchSubmit = (e) => {
         e.preventDefault();
-        if (keyword.trim()) {
-            navigate(`/search/${keyword}`);
+        const trimmed = keyword.trim();
+        setMobileOpen(false);
+        if (trimmed) {
+            navigate(`/search/${encodeURIComponent(trimmed)}`);
         } else {
-            navigate("/");
+            navigate("/shop");
         }
     };
 

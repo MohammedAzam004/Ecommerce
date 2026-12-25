@@ -10,11 +10,20 @@ export const getProducts = async (
     max = "",
     pageNumber = "",
     random = "",
-    limit = ""
+    limit = "",
+    sort = ""
 ) => {
-    const response = await axios.get(
-        `${API_URL}?keyword=${keyword}&category=${category}&minPrice=${min}&maxPrice=${max}&pageNumber=${pageNumber}&random=${random}&limit=${limit}`
-    );
+    const params = new URLSearchParams();
+    if (keyword) params.set("keyword", keyword);
+    if (category) params.set("category", category);
+    if (min !== "" && min !== null && min !== undefined) params.set("minPrice", min);
+    if (max !== "" && max !== null && max !== undefined) params.set("maxPrice", max);
+    if (pageNumber) params.set("pageNumber", pageNumber);
+    if (random) params.set("random", random);
+    if (limit) params.set("limit", limit);
+    if (sort && sort !== "default") params.set("sort", sort);
+
+    const response = await axios.get(`${API_URL}?${params.toString()}`);
 
     return response.data;
 };

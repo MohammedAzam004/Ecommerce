@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const ReturnRequest = require("../models/ReturnRequest");
 const Order = require("../models/Order");
 
@@ -7,9 +8,14 @@ const Order = require("../models/Order");
 const submitReturnRequest = async (req, res) => {
     try {
         const { orderId, reason, image } = req.body;
+        const trimmedReason = (reason || "").trim();
 
-        if (!orderId || !reason) {
+        if (!orderId || !trimmedReason) {
             return res.status(400).json({ message: "Order ID and reason are required" });
+        }
+
+        if (!mongoose.isValidObjectId(orderId)) {
+            return res.status(404).json({ message: "Order Not Found" });
         }
 
         const order = await Order.findById(orderId);
@@ -42,7 +48,7 @@ const submitReturnRequest = async (req, res) => {
         const returnRequest = await ReturnRequest.create({
             order: orderId,
             user: req.user._id,
-            reason,
+            reason: trimmedReason,
             image,
         });
 
@@ -81,13 +87,21 @@ const updateReturnRequestStatus = async (req, res) => {
             return res.status(400).json({ message: "Invalid status value" });
         }
 
+        if (!mongoose.isValidObjectId(req.params.id)) {
+            return res.status(404).json({ message: "Return Request Not Found" });
+        }
+
         const returnRequest = await ReturnRequest.findById(req.params.id);
         if (!returnRequest) {
             return res.status(404).json({ message: "Return Request Not Found" });
         }
 
         returnRequest.status = status;
-        const updatedRequest = await returnRequest.save();
+        await returnRequest.save();
+
+        const updatedRequest = await ReturnRequest.findById(returnRequest._id)
+            .populate("user", "name email")
+            .populate("order", "_id totalPrice createdAt isDelivered deliveredAt");
 
         res.status(200).json(updatedRequest);
     } catch (error) {

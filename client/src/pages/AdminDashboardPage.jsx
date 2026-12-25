@@ -14,7 +14,6 @@ import {
   TrendingUp, 
   Menu, 
   X, 
-  ChevronRight, 
   ShieldCheck, 
   ArrowUpRight,
   ArrowLeft,
@@ -22,6 +21,76 @@ import {
   RotateCcw,
   ImagePlay
 } from "lucide-react";
+
+const MobileDrawer = ({ isOpen, onClose, sidebarLinks, pathname }) => (
+  <AnimatePresence>
+    {isOpen && (
+      <>
+        {/* Backdrop blur overlay */}
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+          className="fixed inset-0 z-40 bg-slate-900/30 backdrop-blur-sm lg:hidden"
+        />
+        {/* Slide out drawer panel */}
+        <motion.div
+          initial={{ x: "-100%" }}
+          animate={{ x: 0 }}
+          exit={{ x: "-100%" }}
+          transition={{ type: "spring", stiffness: 200, damping: 25 }}
+          className="fixed inset-y-0 left-0 z-50 w-72 bg-white border-r border-slate-100 p-6 flex flex-col gap-6 lg:hidden shadow-xl text-left"
+        >
+          <div className="flex items-center justify-between border-b border-slate-50 pb-4">
+            <span className="font-extrabold text-black flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-black" />
+              Control Center
+            </span>
+            <button
+              onClick={onClose}
+              className="p-1.5 rounded-xl border hover:bg-slate-50 text-slate-400 cursor-pointer"
+            >
+              <X className="h-4.5 w-4.5" />
+            </button>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            {sidebarLinks.map((link) => {
+              const isActive = pathname === link.path;
+              return (
+                <Link
+                  key={link.title}
+                  to={link.path}
+                  onClick={onClose}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-bold transition-all ${
+                    isActive
+                      ? "bg-slate-950 text-white shadow-sm"
+                      : "text-slate-500 hover:text-slate-900 hover:bg-slate-50"
+                  }`}
+                >
+                  {link.icon}
+                  <span>{link.title}</span>
+                </Link>
+              );
+            })}
+          </div>
+
+          <div className="mt-auto border-t border-slate-50 pt-4">
+            <Link
+              to="/"
+              onClick={onClose}
+              className="flex items-center gap-3 px-4 py-3 text-xs font-bold text-black hover:bg-zinc-100 rounded-2xl transition-all"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Return to Shop</span>
+            </Link>
+          </div>
+        </motion.div>
+      </>
+    )}
+  </AnimatePresence>
+);
 
 const AdminDashboardPage = () => {
   const navigate = useNavigate();
@@ -83,76 +152,6 @@ const AdminDashboardPage = () => {
     visible: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 300, damping: 25 } }
   };
 
-  // Mobile Drawer Sidebar Menu Component
-  const MobileDrawer = () => (
-    <AnimatePresence>
-      {isMobileOpen && (
-        <>
-          {/* Backdrop blur overlay */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setIsMobileOpen(false)}
-            className="fixed inset-0 z-40 bg-slate-900/30 backdrop-blur-sm lg:hidden"
-          />
-          {/* Slide out drawer panel */}
-          <motion.div
-            initial={{ x: "-100%" }}
-            animate={{ x: 0 }}
-            exit={{ x: "-100%" }}
-            transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            className="fixed inset-y-0 left-0 z-50 w-72 bg-white border-r border-slate-100 p-6 flex flex-col gap-6 lg:hidden shadow-xl text-left"
-          >
-            <div className="flex items-center justify-between border-b border-slate-50 pb-4">
-              <span className="font-extrabold text-black flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-black" />
-                Control Center
-              </span>
-              <button 
-                onClick={() => setIsMobileOpen(false)}
-                className="p-1.5 rounded-xl border hover:bg-slate-50 text-slate-400 cursor-pointer"
-              >
-                <X className="h-4.5 w-4.5" />
-              </button>
-            </div>
-            
-            <div className="flex flex-col gap-1.5">
-              {sidebarLinks.map((link) => {
-                const isActive = location.pathname === link.path;
-                return (
-                  <Link
-                    key={link.title}
-                    to={link.path}
-                    onClick={() => setIsMobileOpen(false)}
-                    className={`flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-bold transition-all ${
-                      isActive 
-                        ? "bg-slate-950 text-white shadow-sm"
-                        : "text-slate-500 hover:text-slate-900 hover:bg-slate-50"
-                    }`}
-                  >
-                    {link.icon}
-                    <span>{link.title}</span>
-                  </Link>
-                );
-              })}
-            </div>
-            
-            <div className="mt-auto border-t border-slate-50 pt-4">
-              <Link
-                to="/"
-                className="flex items-center gap-3 px-4 py-3 text-xs font-bold text-black hover:bg-zinc-100 rounded-2xl transition-all"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                <span>Return to Shop</span>
-              </Link>
-            </div>
-          </motion.div>
-        </>
-      )}
-    </AnimatePresence>
-  );
-
   return (
     <motion.div 
       initial="hidden"
@@ -160,7 +159,12 @@ const AdminDashboardPage = () => {
       variants={pageVariants}
       className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 min-h-[85vh] text-left relative"
     >
-      <MobileDrawer />
+      <MobileDrawer
+        isOpen={isMobileOpen}
+        onClose={() => setIsMobileOpen(false)}
+        sidebarLinks={sidebarLinks}
+        pathname={location.pathname}
+      />
 
       {/* Grid Container split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

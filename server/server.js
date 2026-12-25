@@ -17,18 +17,35 @@ const { notFound, errorHandler } = require("./middleware/errorMiddleware");
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// Trust reverse proxy (Render, Railway, etc.) so rate limiting reads real client IPs
+app.set("trust proxy", 1);
+
 // ─── Security: HTTP headers via Helmet ───────────────────────────────────────
-app.use(helmet());
+// Allow cross-origin loading of static assets in /uploads
+app.use(helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+}));
 
 // ─── CORS ────────────────────────────────────────────────────────────────────
-// CLIENT_URL must be set in .env — no localhost fallback in production
-let allowedOrigin = process.env.CLIENT_URL || "http://localhost:5173";
-if (allowedOrigin.endsWith("/")) {
-    allowedOrigin = allowedOrigin.slice(0, -1);
-}
+const configuredOrigins = (process.env.CLIENT_URL || "")
+    .split(",")
+    .map((o) => o.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+
+const devOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"];
+const allowedOrigins = process.env.NODE_ENV === "production"
+    ? configuredOrigins
+    : Array.from(new Set([...configuredOrigins, ...devOrigins]));
+
 app.use(cors({
-    origin: allowedOrigin,
-    methods: ["GET", "POST", "PUT", "DELETE"],
+    origin: (origin, callback) => {
+        if (!origin || allowedOrigins.includes(origin.replace(/\/+$/, ""))) {
+            callback(null, true);
+        } else {
+            callback(new Error(`CORS policy blocked origin: ${origin}`));
+        }
+    },
+    methods: ["GET", "POST", "PUT", "DELETE", "PATCH"],
     credentials: true,
 }));
 
@@ -61,7 +78,8 @@ const generalLimiter = rateLimit({
 });
 
 app.use("/api/", generalLimiter);
-app.use("/api/auth", authLimiter);  // Stricter limiter stacked on auth
+app.use("/api/auth/login", authLimiter);     // Stricter limiter only on login
+app.use("/api/auth/register", authLimiter);  // Stricter limiter only on register
 
 // ─── Static uploads ──────────────────────────────────────────────────────────
 const path = require("path");
@@ -132,8 +150,8 @@ const seedAdminUser = async () => {
 };
 
 // ─── Connect DB then start server ────────────────────────────────────────────
-connectDB().then(() => {
-    seedAdminUser();
+connectDB().then(async () => {
+    await seedAdminUser();
 
     app.listen(PORT, () => {
         console.log(`🚀 Server running on port ${PORT} [${process.env.NODE_ENV || "development"}]`);

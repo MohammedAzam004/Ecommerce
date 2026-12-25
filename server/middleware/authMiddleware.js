@@ -12,6 +12,12 @@ const protect = async (req, res, next) => {
         ) {
             token = req.headers.authorization.split(" ")[1];
 
+            if (!token) {
+                return res.status(401).json({
+                    message: "Not Authorized",
+                });
+            }
+
             // Verify token
             const decoded = jwt.verify(
                 token,
@@ -21,9 +27,15 @@ const protect = async (req, res, next) => {
             // Get user data
             req.user = await User.findById(decoded.id).select("-password");
 
+            if (!req.user) {
+                return res.status(401).json({
+                    message: "User account no longer exists",
+                });
+            }
+
             next();
         } else {
-            res.status(401).json({
+            return res.status(401).json({
                 message: "Not Authorized",
             });
         }

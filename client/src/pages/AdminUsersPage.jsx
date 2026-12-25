@@ -3,7 +3,6 @@ import { useEffect, useState, useCallback } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
-import Loader from "../components/Loader";
 import Modal from "../components/Modal";
 import { motion } from "framer-motion";
 import { 

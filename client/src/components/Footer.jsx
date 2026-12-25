@@ -6,10 +6,13 @@ import { toast } from "react-toastify";
 
 const Footer = () => {
     const [showSafePaymentModal, setShowSafePaymentModal] = useState(false);
+    const [newsletterEmail, setNewsletterEmail] = useState("");
 
     const handleSubscribe = (e) => {
         e.preventDefault();
+        if (!newsletterEmail.trim()) return;
         toast.success("🎉 Thank you for subscribing to our newsletter!");
+        setNewsletterEmail("");
     };
 
     return (
@@ -184,6 +187,8 @@ const Footer = () => {
                             type="email"
                             placeholder="Enter your email address"
                             required
+                            value={newsletterEmail}
+                            onChange={(e) => setNewsletterEmail(e.target.value)}
                             className="px-4 py-2.5 text-sm rounded-xl bg-zinc-950 border border-zinc-800 focus:border-white focus:ring-4 focus:ring-white/5 outline-none text-white placeholder-zinc-650 w-full transition-all"
                         />
                         <button

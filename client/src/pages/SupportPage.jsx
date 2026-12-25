@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { 
     Search, 
     ShoppingBag, 
@@ -15,14 +15,13 @@ import {
     Mail, 
     Phone, 
     ArrowRight, 
-    Lock, 
-    MapPin, 
     LifeBuoy, 
     Cpu 
 } from "lucide-react";
 import { toast } from "react-toastify";
 
 const SupportPage = () => {
+    const navigate = useNavigate();
     // Search query state
     const [searchQuery, setSearchQuery] = useState("");
 
@@ -75,10 +74,10 @@ const SupportPage = () => {
     const handleSupportAction = (actionName) => {
         if (actionName === "Track Order") {
             toast.info("✓ Redirecting to My Orders page...");
-            window.location.href = "/myorders";
+            navigate("/myorders");
         } else if (actionName === "Update Profile" || actionName === "Manage Addresses") {
             toast.info("✓ Opening Profile Details page...");
-            window.location.href = "/profile";
+            navigate("/profile");
         } else {
             toast.info(`Info: Directing to "${actionName}" workflows. Please confirm identity details.`);
         }

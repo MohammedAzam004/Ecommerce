@@ -1,5 +1,6 @@
 import { API_BASE_URL } from "../utils/config";
-import { useEffect, useState } from "react";
+import { getStoredUserInfo } from "../utils/authStorage";
+import { useEffect, useState, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
@@ -8,9 +9,8 @@ import { ArrowLeft, Search, AlertCircle, CheckCircle, HelpCircle, XCircle, Uploa
 
 const ReturnProductPage = () => {
     const navigate = useNavigate();
-    const [userInfo, setUserInfo] = useState(null);
+    const [userInfo] = useState(() => getStoredUserInfo());
     const [orders, setOrders] = useState([]);
-    const [loadingOrders, setLoadingOrders] = useState(false);
     
     // Form inputs
     const [orderIdInput, setOrderIdInput] = useState("");
@@ -25,16 +25,7 @@ const ReturnProductPage = () => {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [showSuccessModal, setShowSuccessModal] = useState(false);
 
-    useEffect(() => {
-        const storedUser = JSON.parse(localStorage.getItem("userInfo"));
-        if (storedUser) {
-            setUserInfo(storedUser);
-            fetchUserOrders(storedUser.token);
-        }
-    }, []);
-
-    const fetchUserOrders = async (token) => {
-        setLoadingOrders(true);
+    const fetchUserOrders = useCallback(async (token) => {
         try {
             const { data } = await axios.get(`${API_BASE_URL}/api/orders/myorders`, {
                 headers: { Authorization: `Bearer ${token}` }
@@ -42,10 +33,15 @@ const ReturnProductPage = () => {
             setOrders(data || []);
         } catch (error) {
             console.error("Error fetching user orders:", error);
-        } finally {
-            setLoadingOrders(false);
         }
-    };
+    }, []);
+
+    useEffect(() => {
+        if (userInfo?.token) {
+            const timer = setTimeout(() => fetchUserOrders(userInfo.token), 0);
+            return () => clearTimeout(timer);
+        }
+    }, [userInfo, fetchUserOrders]);
 
     const handleSearch = (e) => {
         e.preventDefault();
@@ -83,8 +79,18 @@ const ReturnProductPage = () => {
 
     const handleFileChange = (e) => {
         if (e.target.files && e.target.files[0]) {
-            setUploadedFile(e.target.files[0]);
-            toast.success(`✓ File "${e.target.files[0].name}" attached successfully`);
+            const file = e.target.files[0];
+            if (!["image/png", "image/jpeg", "image/jpg", "image/webp"].includes(file.type)) {
+                toast.error("✗ Only PNG, JPG, or WEBP images are supported.");
+                return;
+            }
+            // Max 3MB raw file so base64 payload stays under server's 5MB JSON limit
+            if (file.size > 3 * 1024 * 1024) {
+                toast.error("✗ Image is too large. Please upload a file under 3MB.");
+                return;
+            }
+            setUploadedFile(file);
+            toast.success(`✓ File "${file.name}" attached successfully`);
         }
     };
 
@@ -148,11 +154,11 @@ const ReturnProductPage = () => {
         
         const deliveryDate = new Date(selectedOrder.deliveredAt || selectedOrder.updatedAt);
         const today = new Date();
-        const diffTime = Math.abs(today - deliveryDate);
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        const diffTime = Math.max(0, today - deliveryDate);
+        const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
         
         if (diffDays <= 7) {
-            return { eligible: true, message: `Eligible (Delivered ${diffDays} days ago)` };
+            return { eligible: true, message: diffDays === 0 ? "Eligible (Delivered today)" : `Eligible (Delivered ${diffDays} ${diffDays === 1 ? "day" : "days"} ago)` };
         } else {
             return { eligible: false, message: `Expired (Delivered ${diffDays} days ago; 7-day return window exceeded)` };
         }
@@ -160,7 +166,7 @@ const ReturnProductPage = () => {
 
     const { eligible: isEligible, message: eligibilityMessage } = checkEligibility();
 
-    if (!localStorage.getItem("userInfo")) {
+    if (!userInfo) {
         return (
             <div className="max-w-md mx-auto px-4 py-16 text-center flex flex-col items-center justify-center bg-white border border-slate-100 rounded-3xl shadow-sm my-16">
                 <div className="w-16 h-16 bg-slate-50 text-slate-400 flex items-center justify-center rounded-full mb-6">
@@ -268,11 +274,13 @@ const ReturnProductPage = () => {
                                                 </span>
                                             </div>
                                             <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                                                o.isDelivered 
-                                                    ? "text-emerald-600 bg-emerald-50 border border-emerald-100" 
-                                                    : "text-amber-600 bg-amber-50 border border-amber-100"
+                                                o.isCancelled
+                                                    ? "text-red-600 bg-red-50 border border-red-100"
+                                                    : o.isDelivered 
+                                                        ? "text-emerald-600 bg-emerald-50 border border-emerald-100" 
+                                                        : "text-amber-600 bg-amber-50 border border-amber-100"
                                             }`}>
-                                                {o.isDelivered ? "Delivered" : "Pending"}
+                                                {o.isCancelled ? "Cancelled" : o.isDelivered ? "Delivered" : "Pending"}
                                             </span>
                                         </button>
                                     ))}
@@ -382,7 +390,7 @@ const ReturnProductPage = () => {
                                                 <span className="text-[11px] font-bold text-slate-600 block">
                                                     {uploadedFile ? uploadedFile.name : "Choose File or Drag Here"}
                                                 </span>
-                                                <span className="text-[9px] text-slate-400 mt-0.5">Supports PNG, JPG up to 5MB</span>
+                                                <span className="text-[9px] text-slate-400 mt-0.5">Supports PNG, JPG, WEBP up to 3MB</span>
                                             </div>
                                         </div>
 

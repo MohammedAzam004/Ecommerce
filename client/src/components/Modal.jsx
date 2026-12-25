@@ -11,8 +11,6 @@ const Modal = ({
   confirmText = "Confirm",
   cancelText = "Cancel"
 }) => {
-  if (!isOpen) return null;
-
   const typeStyles = {
     danger: {
       icon: <AlertTriangle className="h-5 w-5 text-red-600" />,
@@ -35,6 +33,7 @@ const Modal = ({
 
   return (
     <AnimatePresence>
+      {isOpen && (
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
         {/* Backdrop overlay */}
         <motion.div
@@ -98,6 +97,7 @@ const Modal = ({
           </div>
         </motion.div>
       </div>
+      )}
     </AnimatePresence>
   );
 };

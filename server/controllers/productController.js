@@ -1,4 +1,7 @@
+const mongoose = require("mongoose");
 const Product = require("../models/Products");
+
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /* ─── Smart Search Helpers ──────────────────────────────────────────── */
 const STOP_WORDS = new Set([
@@ -56,22 +59,26 @@ const buildKeywordFilter = (rawKeyword) => {
         .filter((v, i, arr) => arr.indexOf(v) === i);
 
     if (tokens.length === 0) {
+        const safePhrase = escapeRegex(phrase);
         return {
             $or: [
-                { name:        { $regex: phrase, $options: "i" } },
-                { description: { $regex: phrase, $options: "i" } },
-                { category:    { $regex: phrase, $options: "i" } },
+                { name:        { $regex: safePhrase, $options: "i" } },
+                { description: { $regex: safePhrase, $options: "i" } },
+                { category:    { $regex: safePhrase, $options: "i" } },
             ],
         };
     }
 
-    const andClauses = tokens.map((token) => ({
-        $or: [
-            { name:        { $regex: token, $options: "i" } },
-            { description: { $regex: token, $options: "i" } },
-            { category:    { $regex: token, $options: "i" } },
-        ],
-    }));
+    const andClauses = tokens.map((token) => {
+        const safeToken = escapeRegex(token);
+        return {
+            $or: [
+                { name:        { $regex: safeToken, $options: "i" } },
+                { description: { $regex: safeToken, $options: "i" } },
+                { category:    { $regex: safeToken, $options: "i" } },
+            ],
+        };
+    });
     return andClauses.length === 1 ? andClauses[0] : { $and: andClauses };
 };
 
@@ -82,32 +89,35 @@ const getProducts = async (req, res) => {
         const categoryParam = req.query.category || "";
         let category = {};
         if (categoryParam) {
-            const cats = categoryParam.split(",").map((c) => c.trim()).filter(Boolean);
+            const cats = categoryParam
+                .split(",")
+                .map((c) => c.trim())
+                .filter(Boolean)
+                .map((c) => new RegExp(`^${escapeRegex(c)}$`, "i"));
             if (cats.length === 1) {
                 category = { category: cats[0] };
             } else if (cats.length > 1) {
                 category = { category: { $in: cats } };
             }
         }
-        const minPrice =
-            req.query.minPrice
-                ? Number(
-                    req.query.minPrice
-                )
-                : 0;
-
-        const maxPrice =
-            req.query.maxPrice
-                ? Number(
-                    req.query.maxPrice
-                )
-                : Number.MAX_VALUE;
+        const parsedMin = req.query.minPrice !== undefined && req.query.minPrice !== "" ? Number(req.query.minPrice) : 0;
+        const parsedMax = req.query.maxPrice !== undefined && req.query.maxPrice !== "" ? Number(req.query.maxPrice) : Number.MAX_VALUE;
+        const minPrice = Number.isFinite(parsedMin) && parsedMin >= 0 ? parsedMin : 0;
+        const maxPrice = Number.isFinite(parsedMax) && parsedMax >= 0 ? parsedMax : Number.MAX_VALUE;
         const priceFilter = {
             price: {
                 $gte: minPrice,
                 $lte: maxPrice,
             },
         };
+
+        const sortMap = {
+            priceLowHigh: { price: 1 },
+            priceHighLow: { price: -1 },
+            ratingHighLow: { rating: -1, numReviews: -1 },
+            newest: { createdAt: -1 },
+        };
+        const sortOption = sortMap[req.query.sort] || {};
         
         // Build the final filter — combine keyword, category, price using $and when needed
         const buildFilter = (kwFilter, catFilter, priceFilter) => {
@@ -120,17 +130,17 @@ const getProducts = async (req, res) => {
 
         const isRandom = req.query.random === "true";
         if (isRandom) {
-            const limit = Number(req.query.limit) || 8;
+            const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 8));
             const filter = buildFilter(keywordFilter, category.$and ? category : (Object.keys(category).length ? category : null), priceFilter);
             const allMatchingProducts = await Product.find(filter);
             const shuffled = allMatchingProducts.sort(() => Math.random() - 0.5);
             const products = shuffled.slice(0, limit);
-            return res.json({ products, page: 1, pages: 1 });
+            return res.json({ products, page: 1, pages: 1, total: allMatchingProducts.length });
         }
 
         const isAll = req.query.all === "true";
         const pageSize = isAll ? null : 8;
-        const page = isAll ? 1 : (Number(req.query.pageNumber) || 1);
+        const page = isAll ? 1 : Math.max(1, Number(req.query.pageNumber) || 1);
 
         const catArg = Object.keys(category).length ? category : null;
         const filter = buildFilter(keywordFilter, catArg, priceFilter);
@@ -138,6 +148,9 @@ const getProducts = async (req, res) => {
         const count = await Product.countDocuments(filter);
 
         let query = Product.find(filter);
+        if (Object.keys(sortOption).length > 0) {
+            query = query.sort(sortOption);
+        }
         if (pageSize) {
             query = query.limit(pageSize).skip(pageSize * (page - 1));
         }
@@ -147,7 +160,8 @@ const getProducts = async (req, res) => {
         res.json({
             products,
             page,
-            pages: pageSize ? Math.ceil(count / pageSize) : 1,
+            pages: pageSize ? Math.max(1, Math.ceil(count / pageSize)) : 1,
+            total: count,
         });
     } catch (error) {
         res.status(500).json({ message: "Server Error" });
@@ -156,6 +170,12 @@ const getProducts = async (req, res) => {
 
 const getProductById = async (req, res) => {
     try {
+        if (!mongoose.isValidObjectId(req.params.id)) {
+            return res.status(404).json({
+                message: "Product Not Found",
+            });
+        }
+
         const product = await Product.findById(req.params.id);
 
         if (!product) {
@@ -175,10 +195,30 @@ const getProductById = async (req, res) => {
 const createProductReview =
     async (req, res) => {
         try {
+            if (!mongoose.isValidObjectId(req.params.id)) {
+                return res.status(404).json({
+                    message: "Product Not Found",
+                });
+            }
+
             const {
                 rating,
                 comment,
             } = req.body;
+
+            const numericRating = Number(rating);
+            if (!Number.isFinite(numericRating) || numericRating < 1 || numericRating > 5) {
+                return res.status(400).json({
+                    message: "Rating must be a number between 1 and 5",
+                });
+            }
+
+            const trimmedComment = (comment || "").trim();
+            if (!trimmedComment) {
+                return res.status(400).json({
+                    message: "Review comment is required",
+                });
+            }
 
             const product =
                 await Product.findById(
@@ -201,8 +241,8 @@ const createProductReview =
                 const review = {
                     user: req.user._id,
                     name: req.user.name,
-                    rating: Number(rating),
-                    comment,
+                    rating: numericRating,
+                    comment: trimmedComment,
                 };
 
                 product.reviews.push(
@@ -255,6 +295,13 @@ const createProduct = async (req, res) => {
             countInStock,
         } = req.body;
 
+        if (price !== undefined && (!Number.isFinite(Number(price)) || Number(price) < 0)) {
+            return res.status(400).json({ message: "Price must be a non-negative number" });
+        }
+        if (countInStock !== undefined && (!Number.isFinite(Number(countInStock)) || Number(countInStock) < 0)) {
+            return res.status(400).json({ message: "Stock count must be a non-negative number" });
+        }
+
         const product = await Product.create({
             name,
             description,
@@ -270,6 +317,11 @@ const createProduct = async (req, res) => {
             product,
         });
     } catch (error) {
+        if (error.name === "ValidationError") {
+            return res.status(400).json({
+                message: Object.values(error.errors).map((v) => v.message).join(", "),
+            });
+        }
         res.status(500).json({
             message: "Server Error",
         });
@@ -278,6 +330,12 @@ const createProduct = async (req, res) => {
 
 const updateProduct = async (req, res) => {
     try {
+        if (!mongoose.isValidObjectId(req.params.id)) {
+            return res.status(404).json({
+                message: "Product Not Found",
+            });
+        }
+
         const {
             name,
             description,
@@ -291,13 +349,20 @@ const updateProduct = async (req, res) => {
         const product = await Product.findById(req.params.id);
 
         if (product) {
-            product.name = name || product.name;
-            product.description = description || product.description;
-            product.price = price || product.price;
-            product.category = category || product.category;
-            product.image = image || product.image;
-            product.rating = rating || product.rating;
-            product.countInStock = countInStock !== undefined ? countInStock : product.countInStock;
+            if (price !== undefined && (!Number.isFinite(Number(price)) || Number(price) < 0)) {
+                return res.status(400).json({ message: "Price must be a non-negative number" });
+            }
+            if (countInStock !== undefined && (!Number.isFinite(Number(countInStock)) || Number(countInStock) < 0)) {
+                return res.status(400).json({ message: "Stock count must be a non-negative number" });
+            }
+
+            product.name = name !== undefined ? name : product.name;
+            product.description = description !== undefined ? description : product.description;
+            product.price = price !== undefined ? Number(price) : product.price;
+            product.category = category !== undefined ? category : product.category;
+            product.image = image !== undefined ? image : product.image;
+            product.rating = rating !== undefined ? Number(rating) : product.rating;
+            product.countInStock = countInStock !== undefined ? Number(countInStock) : product.countInStock;
 
             const updatedProduct = await product.save();
             res.json(updatedProduct);
@@ -307,6 +372,11 @@ const updateProduct = async (req, res) => {
             });
         }
     } catch (error) {
+        if (error.name === "ValidationError") {
+            return res.status(400).json({
+                message: Object.values(error.errors).map((v) => v.message).join(", "),
+            });
+        }
         res.status(500).json({
             message: "Server Error",
         });
@@ -315,6 +385,12 @@ const updateProduct = async (req, res) => {
 
 const deleteProduct = async (req, res) => {
     try {
+        if (!mongoose.isValidObjectId(req.params.id)) {
+            return res.status(404).json({
+                message: "Product Not Found",
+            });
+        }
+
         const product = await Product.findByIdAndDelete(req.params.id);
 
         if (!product) {

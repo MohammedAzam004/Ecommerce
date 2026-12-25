@@ -11,7 +11,6 @@ import {
     Sparkles,
     ShieldCheck,
     ChevronDown,
-    ArrowRight,
     HelpCircle,
     LifeBuoy,
     MessageSquare

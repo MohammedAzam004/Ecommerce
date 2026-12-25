@@ -6,10 +6,8 @@ import {
     Box, 
     Clock, 
     MapPin, 
-    Globe, 
     Mail, 
     ArrowRight, 
-    ShieldCheck, 
     AlertCircle, 
     Loader 
 } from "lucide-react";
@@ -156,7 +154,7 @@ const ShippingPage = () => {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                        {processingCards.map((card, idx) => {
+                        {processingCards.map((card) => {
                             const Icon = card.icon;
                             return (
                                 <motion.div 
@@ -342,16 +340,16 @@ const ShippingPage = () => {
                         <div className="bg-white border border-slate-200 p-6 flex flex-col items-center text-center shadow-sm">
                             <Mail className="h-6 w-6 text-black mb-3" />
                             <h4 className="text-xs font-bold uppercase tracking-wider text-black mb-1">Shipping Log Resolves</h4>
-                            <a href="mailto:shipping@shopeasy.com" className="text-xs font-semibold text-slate-500 hover:text-black transition-colors">
-                                shipping@shopeasy.com
+                            <a href="mailto:shipping@shopesy.com" className="text-xs font-semibold text-slate-500 hover:text-black transition-colors">
+                                shipping@shopesy.com
                             </a>
                         </div>
 
                         <div className="bg-white border border-slate-200 p-6 flex flex-col items-center text-center shadow-sm">
                             <Mail className="h-6 w-6 text-black mb-3" />
                             <h4 className="text-xs font-bold uppercase tracking-wider text-black mb-1">Concierge Support</h4>
-                            <a href="mailto:support@shopeasy.com" className="text-xs font-semibold text-slate-500 hover:text-black transition-colors">
-                                support@shopeasy.com
+                            <a href="mailto:support@shopesy.com" className="text-xs font-semibold text-slate-500 hover:text-black transition-colors">
+                                support@shopesy.com
                             </a>
                         </div>
                     </div>

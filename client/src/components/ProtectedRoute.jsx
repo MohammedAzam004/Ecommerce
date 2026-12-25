@@ -1,17 +1,19 @@
 import { Navigate, Outlet } from "react-router-dom";
 import { useEffect } from "react";
 import { toast } from "react-toastify";
+import { getStoredUserInfo } from "../utils/authStorage";
 
 const ProtectedRoute = () => {
-    const userInfo = JSON.parse(localStorage.getItem("userInfo"));
+    const userInfo = getStoredUserInfo();
+    const isAuthenticated = Boolean(userInfo?.token);
 
     useEffect(() => {
-        if (!userInfo) {
+        if (!isAuthenticated) {
             toast.warning("Please login to continue");
         }
-    }, [userInfo]);
+    }, [isAuthenticated]);
 
-    return userInfo ? <Outlet /> : <Navigate to="/login" replace />;
+    return isAuthenticated ? <Outlet /> : <Navigate to="/login" replace />;
 };
 
 export default ProtectedRoute;

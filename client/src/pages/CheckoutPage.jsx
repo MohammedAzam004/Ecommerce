@@ -8,6 +8,7 @@ import axios from "axios";
 import { toast } from "react-toastify";
 import Loader from "../components/Loader";
 import { extractErrorMessage } from "../utils/errorHelper";
+import { getStoredUserInfo } from "../utils/authStorage";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   MapPin, 
@@ -38,7 +39,7 @@ const CheckoutPage = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const userInfo = JSON.parse(localStorage.getItem("userInfo"));
+    const userInfo = getStoredUserInfo();
     if (!userInfo) {
       navigate("/login");
       return;
@@ -76,11 +77,7 @@ const CheckoutPage = () => {
   const handlePlaceOrder = async () => {
     setLoading(true);
     try {
-      const userInfo = JSON.parse(localStorage.getItem("userInfo"));
-      const totalPrice = cartItems.reduce(
-        (acc, item) => acc + item.price * item.qty,
-        0
-      );
+      const userInfo = getStoredUserInfo();
 
       const orderData = {
         orderItems: cartItems.map((item) => ({
@@ -96,7 +93,8 @@ const CheckoutPage = () => {
           postalCode,
           country,
         },
-        totalPrice,
+        totalPrice: finalTotalPrice,
+        paymentMethod: "COD",
       };
 
       await placeOrder(orderData, userInfo.token);
@@ -115,23 +113,26 @@ const CheckoutPage = () => {
 
   const handlePayment = async () => {
     try {
-      const userInfo = JSON.parse(localStorage.getItem("userInfo"));
+      const userInfo = getStoredUserInfo();
       if (!userInfo) {
         navigate("/login");
         return;
       }
 
-      const totalPrice = cartItems.reduce(
-        (acc, item) => acc + item.price * item.qty,
-        0
-      );
+      if (!window.Razorpay) {
+        toast.error("✗ Razorpay payment SDK failed to load. Please check your connection or ad blocker.");
+        return;
+      }
 
-      const order = await createPaymentOrder(totalPrice);
+      setLoading(true);
+      // Charge finalTotalPrice (subtotal + shippingFee), matching server-side calculation
+      const order = await createPaymentOrder(finalTotalPrice);
       const { data: { key } } = await axios.get(`${API_BASE_URL}/api/payments/getkey`, {
         headers: {
           Authorization: `Bearer ${userInfo.token}`,
         },
       });
+      setLoading(false);
 
       const options = {
         key,
@@ -143,11 +144,7 @@ const CheckoutPage = () => {
         handler: async function (response) {
           setLoading(true);
           try {
-            const userInfo = JSON.parse(localStorage.getItem("userInfo"));
-            const totalPrice = cartItems.reduce(
-              (acc, item) => acc + item.price * item.qty,
-              0
-            );
+            const currentUser = getStoredUserInfo();
 
             const orderData = {
               orderItems: cartItems.map((item) => ({
@@ -163,14 +160,14 @@ const CheckoutPage = () => {
                 postalCode,
                 country,
               },
-              totalPrice,
+              totalPrice: finalTotalPrice,
               paymentMethod: "Online",
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
             };
 
-            await placeOrder(orderData, userInfo.token);
+            await placeOrder(orderData, currentUser.token);
             toast.success("✓ Payment Verified & Order Placed Successfully");
             setCartItems([]);
             localStorage.removeItem("cartItems");
@@ -189,10 +186,14 @@ const CheckoutPage = () => {
       };
 
       const razor = new window.Razorpay(options);
+      razor.on("payment.failed", function (resp) {
+        toast.error("✗ " + (resp.error?.description || "Payment failed. Please try again."));
+      });
       razor.open();
     } catch (error) {
-      console.log(error);
-      toast.error("✗ Payment Failed");
+      setLoading(false);
+      console.error("Payment init error:", error);
+      toast.error("✗ " + extractErrorMessage(error, "Payment Failed"));
     }
   };
 

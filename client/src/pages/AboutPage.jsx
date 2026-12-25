@@ -9,7 +9,6 @@ import {
   Award,
   Sparkles,
   Heart,
-  TrendingUp,
   Eye,
   ArrowRight
 } from "lucide-react";

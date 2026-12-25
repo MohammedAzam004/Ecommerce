@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const User = require("../models/User");
 const bcrypt = require("bcryptjs");
 const generateToken = require("../utils/generateToken");
@@ -22,6 +23,12 @@ const getAllUsers = async (req, res) => {
 // @access  Private/Admin
 const deleteUser = async (req, res) => {
     try {
+        if (!mongoose.isValidObjectId(req.params.id)) {
+            return res.status(404).json({
+                message: "User Not Found",
+            });
+        }
+
         const user = await User.findById(req.params.id);
 
         if (!user) {
@@ -62,10 +69,32 @@ const updateUserProfile = async (req, res) => {
             });
         }
 
-        user.name = req.body.name || user.name;
-        user.email = req.body.email || user.email;
+        if (req.body.name !== undefined) {
+            const trimmedName = String(req.body.name).trim();
+            if (!trimmedName) {
+                return res.status(400).json({ message: "Name cannot be empty" });
+            }
+            user.name = trimmedName;
+        }
+
+        if (req.body.email !== undefined) {
+            const normalizedEmail = String(req.body.email).trim().toLowerCase();
+            if (!normalizedEmail) {
+                return res.status(400).json({ message: "Email cannot be empty" });
+            }
+            if (normalizedEmail !== user.email) {
+                const emailTaken = await User.findOne({ email: normalizedEmail, _id: { $ne: user._id } });
+                if (emailTaken) {
+                    return res.status(400).json({ message: "Email is already in use" });
+                }
+            }
+            user.email = normalizedEmail;
+        }
 
         if (req.body.password) {
+            if (req.body.password.length < 6) {
+                return res.status(400).json({ message: "Password must be at least 6 characters" });
+            }
             user.password = await bcrypt.hash(req.body.password, 10);
         }
 
@@ -84,6 +113,11 @@ const updateUserProfile = async (req, res) => {
             },
         });
     } catch (error) {
+        if (error.code === 11000) {
+            return res.status(400).json({
+                message: "Email is already in use",
+            });
+        }
         console.error("Error in updateUserProfile:", error);
         res.status(500).json({
             message: "Server Error",

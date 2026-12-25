@@ -4,20 +4,14 @@ import {
     useEffect,
     useState,
 } from "react";
+import { getStoredCartItems } from "../utils/authStorage";
 
 export const CartContext =
     createContext();
 
 const CartProvider = ({ children }) => {
     const [cartItems, setCartItems] =
-        useState(() => {
-            const savedCart =
-                localStorage.getItem("cartItems");
-
-            return savedCart
-                ? JSON.parse(savedCart)
-                : [];
-        });
+        useState(() => getStoredCartItems());
 
     useEffect(() => {
         localStorage.setItem(

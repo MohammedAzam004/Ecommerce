@@ -1,4 +1,23 @@
+const fs = require("fs");
+const path = require("path");
 const Banner = require("../models/Banner");
+
+const ALLOWED_FIELDS = new Set([
+    "productImage1",
+    "productImage2",
+    "productImage3",
+    "productImage4",
+    "productImage5",
+    "modelImage",
+]);
+
+const ALLOWED_MIME_TO_EXT = {
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/jpg": "jpg",
+    "image/webp": "webp",
+    "image/gif": "gif",
+};
 
 // @desc    Get all active banner configurations
 // @route   GET /api/banner
@@ -137,6 +156,11 @@ const saveBanner = async (req, res) => {
             banner
         });
     } catch (error) {
+        if (error.name === "ValidationError") {
+            return res.status(400).json({
+                message: Object.values(error.errors).map((v) => v.message).join(", "),
+            });
+        }
         console.error("Error in saveBanner:", error);
         res.status(500).json({ message: "Server Error" });
     }
@@ -152,21 +176,21 @@ const uploadBannerImage = async (req, res) => {
         if (!category || !["men", "women", "kids"].includes(category)) {
             return res.status(400).json({ message: "Valid category (men, women, kids) is required." });
         }
-        if (!fieldName || (!fieldName.startsWith("productImage") && fieldName !== "modelImage")) {
+        if (!fieldName || !ALLOWED_FIELDS.has(fieldName)) {
             return res.status(400).json({ message: "Valid image field is required." });
         }
-        if (!image) {
+        if (!image || typeof image !== "string") {
             return res.status(400).json({ message: "Image base64 data is required." });
         }
 
-        // Decode base64 and extract file info
-        const base64Data = image.replace(/^data:image\/\w+;base64,/, "");
-        const matchMime = image.match(/[^:]\w+\/[\w-+\d.]+(?=\;)/);
-        const mimeType = matchMime ? matchMime[0] : "image/png";
-        const extension = mimeType.split("/")[1] || "png";
-
-        const fs = require("fs");
-        const path = require("path");
+        // Strict data URL validation and extension allowlist (prevents SVG/HTML XSS & path traversal)
+        const dataUrlMatch = image.match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,(.+)$/s);
+        if (!dataUrlMatch) {
+            return res.status(400).json({ message: "Only PNG, JPG, WEBP, or GIF images are supported." });
+        }
+        const mimeType = dataUrlMatch[1];
+        const base64Data = dataUrlMatch[2];
+        const extension = ALLOWED_MIME_TO_EXT[mimeType];
 
         // Ensure server/uploads directory exists
         const uploadDir = path.join(__dirname, "../uploads");
@@ -186,7 +210,7 @@ const uploadBannerImage = async (req, res) => {
             // Delete previous local uploaded file if it exists to prevent disk clutter
             const oldUrl = banner[fieldName];
             if (oldUrl && oldUrl.startsWith("/uploads/")) {
-                const oldFilename = oldUrl.split("/").pop();
+                const oldFilename = path.basename(oldUrl);
                 const oldFilePath = path.join(uploadDir, oldFilename);
                 if (fs.existsSync(oldFilePath)) {
                     try {
@@ -241,7 +265,7 @@ const removeBannerImage = async (req, res) => {
         if (!category || !["men", "women", "kids"].includes(category)) {
             return res.status(400).json({ message: "Valid category (men, women, kids) is required." });
         }
-        if (!fieldName || (!fieldName.startsWith("productImage") && fieldName !== "modelImage")) {
+        if (!fieldName || !ALLOWED_FIELDS.has(fieldName)) {
             return res.status(400).json({ message: "Valid image field is required." });
         }
 
@@ -251,10 +275,8 @@ const removeBannerImage = async (req, res) => {
             
             // Delete previous local uploaded file if it exists
             if (oldUrl && oldUrl.startsWith("/uploads/")) {
-                const fs = require("fs");
-                const path = require("path");
                 const uploadDir = path.join(__dirname, "../uploads");
-                const oldFilename = oldUrl.split("/").pop();
+                const oldFilename = path.basename(oldUrl);
                 const oldFilePath = path.join(uploadDir, oldFilename);
                 if (fs.existsSync(oldFilePath)) {
                     try {

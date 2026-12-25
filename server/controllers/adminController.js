@@ -8,8 +8,8 @@ const getAdminStats = async (req, res) => {
         const totalUsers = await User.countDocuments({});
         const totalOrders = await Order.countDocuments({});
         
-        const orders = await Order.find({});
-        const totalRevenue = orders.reduce((acc, order) => acc + order.totalPrice, 0);
+        const orders = await Order.find({ isCancelled: { $ne: true } }).select("totalPrice");
+        const totalRevenue = orders.reduce((acc, order) => acc + (order.totalPrice || 0), 0);
 
         res.status(200).json({
             totalProducts,

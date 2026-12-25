@@ -2,7 +2,6 @@ import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { 
     Undo2, 
-    CheckCircle2, 
     Box, 
     Receipt, 
     Calendar, 
@@ -144,7 +143,7 @@ const RefundPage = () => {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                        {eligibilityCards.map((card, idx) => {
+                        {eligibilityCards.map((card) => {
                             const Icon = card.icon;
                             return (
                                 <motion.div 
@@ -191,7 +190,7 @@ const RefundPage = () => {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                        {nonReturnableCards.map((card, idx) => {
+                        {nonReturnableCards.map((card) => {
                             const Icon = card.icon;
                             return (
                                 <motion.div 
@@ -255,7 +254,7 @@ const RefundPage = () => {
                     </div>
 
                     <div className="bg-white border border-slate-200 p-6 sm:p-8 shadow-sm flex flex-col gap-4">
-                        {payTimelines.map((item, idx) => {
+                        {payTimelines.map((item) => {
                             const Icon = item.icon;
                             return (
                                 <div key={item.method} className="flex items-center justify-between border-b border-slate-100 pb-4 last:border-0 last:pb-0">
@@ -311,16 +310,16 @@ const RefundPage = () => {
                         <div className="bg-white border border-slate-200 p-6 flex flex-col items-center text-center shadow-sm">
                             <Mail className="h-6 w-6 text-black mb-3" />
                             <h4 className="text-xs font-bold uppercase tracking-wider text-black mb-1">Fulfillment Resolves</h4>
-                            <a href="mailto:refunds@shopeasy.com" className="text-xs font-semibold text-slate-500 hover:text-black transition-colors">
-                                refunds@shopeasy.com
+                            <a href="mailto:refunds@shopesy.com" className="text-xs font-semibold text-slate-500 hover:text-black transition-colors">
+                                refunds@shopesy.com
                             </a>
                         </div>
 
                         <div className="bg-white border border-slate-200 p-6 flex flex-col items-center text-center shadow-sm">
                             <Mail className="h-6 w-6 text-black mb-3" />
                             <h4 className="text-xs font-bold uppercase tracking-wider text-black mb-1">Concierge Care</h4>
-                            <a href="mailto:support@shopeasy.com" className="text-xs font-semibold text-slate-500 hover:text-black transition-colors">
-                                support@shopeasy.com
+                            <a href="mailto:support@shopesy.com" className="text-xs font-semibold text-slate-500 hover:text-black transition-colors">
+                                support@shopesy.com
                             </a>
                         </div>
                     </div>

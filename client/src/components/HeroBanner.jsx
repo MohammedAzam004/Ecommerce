@@ -74,7 +74,6 @@ const getTitleParts = (title) => {
 const HeroBanner = () => {
     const [current, setCurrent] = useState(0);
     const [banners, setBanners] = useState({});
-    const [loading, setLoading] = useState(true);
 
     const next = useCallback(() => setCurrent((c) => (c + 1) % slides.length), []);
     const prev = useCallback(() => setCurrent((c) => (c - 1 + slides.length) % slides.length), []);
@@ -93,8 +92,6 @@ const HeroBanner = () => {
                 }
             } catch (error) {
                 console.error("Error fetching banners for homepage Hero:", error);
-            } finally {
-                setLoading(false);
             }
         };
         fetchBanners();

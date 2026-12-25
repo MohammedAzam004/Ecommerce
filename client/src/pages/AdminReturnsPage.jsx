@@ -12,7 +12,6 @@ import {
   ArrowLeft,
   Calendar,
   Wallet,
-  CheckCircle,
   XCircle,
   Eye
 } from "lucide-react";

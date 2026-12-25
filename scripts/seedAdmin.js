@@ -1,10 +1,11 @@
+const path = require("path");
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 const dotenv = require("dotenv");
-const User = require("./models/User");
+const User = require("../server/models/User");
 
-// Load environment variables from .env
-dotenv.config();
+// Load environment variables from server/.env
+dotenv.config({ path: path.join(__dirname, "../server/.env") });
 
 // ==========================================
 // CONFIGURATION: Load Admin details from environment variables

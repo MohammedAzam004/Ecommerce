@@ -28,8 +28,8 @@ const RegisterPage = () => {
 
         try {
             const data = await registerUser({
-                name,
-                email,
+                name: name.trim(),
+                email: email.trim().toLowerCase(),
                 password,
             });
 
@@ -127,6 +127,7 @@ const RegisterPage = () => {
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
                                 required
+                                minLength={6}
                                 className="w-full pl-11 pr-4 py-3 text-sm bg-white border border-slate-200 rounded-2xl focus:border-slate-900 focus:ring-4 focus:ring-slate-900/5 outline-none transition-all duration-200 placeholder-slate-300 text-slate-900"
                             />
                         </div>

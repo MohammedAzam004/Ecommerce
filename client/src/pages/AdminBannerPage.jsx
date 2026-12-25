@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
@@ -31,28 +31,7 @@ const AdminBannerPage = () => {
     const [buttonLink, setButtonLink] = useState("");
     const [isActive, setIsActive] = useState(true);
 
-    const fetchAllBanners = async () => {
-        try {
-            const { data } = await axios.get(`${API_BASE_URL}/api/banner`);
-            if (data && Array.isArray(data)) {
-                const bannerMap = {};
-                data.forEach((b) => {
-                    bannerMap[b.category] = b;
-                });
-                setBanners(bannerMap);
-
-                // Populate initial Men values
-                populateFields(bannerMap, activeCategory);
-            }
-        } catch (error) {
-            console.error("Error fetching banner configurations:", error);
-            toast.error("✗ Failed to load banner configurations.");
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const populateFields = (bannerMap, category) => {
+    const populateFields = useCallback((bannerMap, category) => {
         const activeBanner = bannerMap[category] || {};
         setTitle(activeBanner.title || "");
         setSubtitle(activeBanner.subtitle || "");
@@ -66,7 +45,28 @@ const AdminBannerPage = () => {
         setButtonText(activeBanner.buttonText || "Shop Collection");
         setButtonLink(activeBanner.buttonLink || "");
         setIsActive(activeBanner.isActive !== undefined ? activeBanner.isActive : true);
-    };
+    }, []);
+
+    const fetchAllBanners = useCallback(async () => {
+        try {
+            const { data } = await axios.get(`${API_BASE_URL}/api/banner`);
+            if (data && Array.isArray(data)) {
+                const bannerMap = {};
+                data.forEach((b) => {
+                    bannerMap[b.category] = b;
+                });
+                setBanners(bannerMap);
+
+                // Populate initial Men values
+                populateFields(bannerMap, "men");
+            }
+        } catch (error) {
+            console.error("Error fetching banner configurations:", error);
+            toast.error("✗ Failed to load banner configurations.");
+        } finally {
+            setLoading(false);
+        }
+    }, [populateFields]);
 
     useEffect(() => {
         const userInfo = JSON.parse(localStorage.getItem("userInfo"));
@@ -76,8 +76,11 @@ const AdminBannerPage = () => {
             return;
         }
 
-        fetchAllBanners();
-    }, [navigate]);
+        const timer = setTimeout(() => {
+            fetchAllBanners();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, [navigate, fetchAllBanners]);
 
     // Track tab changes and swap fields
     const handleCategoryTabChange = (category) => {

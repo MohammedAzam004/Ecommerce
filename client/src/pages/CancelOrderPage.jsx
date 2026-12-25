@@ -1,17 +1,16 @@
 import { API_BASE_URL } from "../utils/config";
+import { getStoredUserInfo } from "../utils/authStorage";
 import { useEffect, useState, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, Search, AlertCircle, CheckCircle, HelpCircle, XCircle } from "lucide-react";
-import Loader from "../components/Loader";
 
 const CancelOrderPage = () => {
     const navigate = useNavigate();
-    const [userInfo, setUserInfo] = useState(null);
+    const [userInfo] = useState(() => getStoredUserInfo());
     const [orders, setOrders] = useState([]);
-    const [loadingOrders, setLoadingOrders] = useState(false);
     
     // Form inputs
     const [orderIdInput, setOrderIdInput] = useState("");
@@ -24,16 +23,7 @@ const CancelOrderPage = () => {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [showSuccessModal, setShowSuccessModal] = useState(false);
 
-    useEffect(() => {
-        const storedUser = JSON.parse(localStorage.getItem("userInfo"));
-        if (storedUser) {
-            setUserInfo(storedUser);
-            fetchUserOrders(storedUser.token);
-        }
-    }, []);
-
-    const fetchUserOrders = async (token) => {
-        setLoadingOrders(true);
+    const fetchUserOrders = useCallback(async (token) => {
         try {
             const { data } = await axios.get(`${API_BASE_URL}/api/orders/myorders`, {
                 headers: { Authorization: `Bearer ${token}` }
@@ -41,10 +31,15 @@ const CancelOrderPage = () => {
             setOrders(data || []);
         } catch (error) {
             console.error("Error fetching user orders:", error);
-        } finally {
-            setLoadingOrders(false);
         }
-    };
+    }, []);
+
+    useEffect(() => {
+        if (userInfo?.token) {
+            const timer = setTimeout(() => fetchUserOrders(userInfo.token), 0);
+            return () => clearTimeout(timer);
+        }
+    }, [userInfo, fetchUserOrders]);
 
     const handleSearch = (e) => {
         e.preventDefault();
@@ -91,13 +86,15 @@ const CancelOrderPage = () => {
 
         setIsSubmitting(true);
         try {
-            await axios.put(
+            const { data: updatedOrder } = await axios.put(
                 `${API_BASE_URL}/api/orders/${selectedOrder._id}/cancel`,
                 { reason: cancelReason },
                 {
                     headers: { Authorization: `Bearer ${userInfo.token}` }
                 }
             );
+            setSelectedOrder(updatedOrder);
+            setOrders((prev) => prev.map((o) => (o._id === updatedOrder._id ? updatedOrder : o)));
             setShowSuccessModal(true);
         } catch (error) {
             console.error("Cancellation error:", error);
@@ -111,7 +108,7 @@ const CancelOrderPage = () => {
     // Eligibility check logic
     const isEligible = selectedOrder && !selectedOrder.isDelivered && !selectedOrder.isCancelled;
 
-    if (!localStorage.getItem("userInfo")) {
+    if (!userInfo) {
         return (
             <div className="max-w-md mx-auto px-4 py-16 text-center flex flex-col items-center justify-center bg-white border border-slate-100 rounded-3xl shadow-sm my-16">
                 <div className="w-16 h-16 bg-slate-50 text-slate-400 flex items-center justify-center rounded-full mb-6">

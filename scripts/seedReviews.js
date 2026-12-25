@@ -1,6 +1,7 @@
-require("dotenv").config();
+const path = require("path");
+require("dotenv").config({ path: path.join(__dirname, "../server/.env") });
 const mongoose = require("mongoose");
-const Product = require("./models/Products");
+const Product = require("../server/models/Products");
 
 // ─── Review Pool ───────────────────────────────────────────────────────────────
 // 60 unique reviewer names

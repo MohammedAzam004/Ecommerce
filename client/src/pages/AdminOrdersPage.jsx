@@ -3,8 +3,8 @@ import { useEffect, useState, useCallback } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
-import Loader from "../components/Loader";
 import Modal from "../components/Modal";
+import { extractErrorMessage } from "../utils/errorHelper";
 import { motion } from "framer-motion";
 import { 
   ShoppingBag, 
@@ -13,7 +13,6 @@ import {
   ArrowLeft,
   SlidersHorizontal,
   Calendar,
-  Wallet,
   Trash2,
   XCircle
 } from "lucide-react";
@@ -88,7 +87,7 @@ const AdminOrdersPage = () => {
       fetchOrders(userInfo.token);
     } catch (error) {
       console.error("Delivery update failed:", error);
-      toast.error("✗ Update Failed");
+      toast.error("✗ " + extractErrorMessage(error, "Update Failed"));
     }
   };
 
@@ -116,7 +115,7 @@ const AdminOrdersPage = () => {
       fetchOrders(userInfo.token);
     } catch (error) {
       console.error("Order cancel failed:", error);
-      toast.error("✗ Cancel Failed");
+      toast.error("✗ " + extractErrorMessage(error, "Cancel Failed"));
     }
   };
 
@@ -143,7 +142,7 @@ const AdminOrdersPage = () => {
       fetchOrders(userInfo.token);
     } catch (error) {
       console.error("Order delete failed:", error);
-      toast.error("✗ Delete Failed");
+      toast.error("✗ " + extractErrorMessage(error, "Delete Failed"));
     }
   };
 
@@ -353,10 +352,12 @@ const AdminOrdersPage = () => {
                           <span className="inline-flex items-center text-[10px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-100 px-2.5 py-0.5 rounded-full uppercase tracking-wider">
                             Delivered
                           </span>
-                          <span className="text-[9px] text-slate-400 mt-1 font-semibold flex items-center gap-0.5">
-                            <Calendar className="h-3 w-3" />
-                            {new Date(order.deliveredAt).toLocaleDateString()}
-                          </span>
+                          {order.deliveredAt && (
+                            <span className="text-[9px] text-slate-400 mt-1 font-semibold flex items-center gap-0.5">
+                              <Calendar className="h-3 w-3" />
+                              {new Date(order.deliveredAt).toLocaleDateString()}
+                            </span>
+                          )}
                         </div>
                       ) : (
                         <span className="inline-flex items-center text-[10px] font-bold text-amber-600 bg-amber-50 border border-amber-100 px-2.5 py-0.5 rounded-full uppercase tracking-wider animate-pulse">

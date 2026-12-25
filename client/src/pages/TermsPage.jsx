@@ -1,5 +1,4 @@
 import { motion } from "framer-motion";
-import { Link } from "react-router-dom";
 import { 
     FileText, 
     CheckCircle2, 
@@ -7,9 +6,6 @@ import {
     Clock, 
     ArrowRight, 
     ShieldCheck, 
-    UserCheck, 
-    CreditCard, 
-    Truck, 
     Info, 
     Lock, 
     Scale, 
@@ -192,7 +188,7 @@ const TermsPage = () => {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                        {orderCards.map((card, idx) => {
+                        {orderCards.map((card) => {
                             const Icon = card.icon;
                             return (
                                 <motion.div 
